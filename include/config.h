@@ -66,3 +66,9 @@ const int      SERVO_MAX_PULSE = 520;     // 180° に対応するPCA9685パル�
 const float    NEUTRAL         = 90.0f;   // サーボの中立角度 [deg] (スネ真下・脚45°方向)
 
 const long     BAUD_RATE       = 115200L; // シリアル通信速度 [bps]
+
+#ifdef ARDUINO_ARCH_ESP32
+// Freenove ESP32-WROVER CAM の空きピン (カメラ・PSRAM・ストラップピンを回避)
+constexpr int  I2C_SDA_PIN     = 13;      // PCA9685 SDA
+constexpr int  I2C_SCL_PIN     = 14;      // PCA9685 SCL
+#endif

@@ -1,4 +1,5 @@
 #include "servo_controller.h"
+#include <Wire.h>
 #include <Adafruit_PWMServoDriver.h>
 
 static Adafruit_PWMServoDriver pwm;
@@ -11,6 +12,9 @@ static void write(uint8_t ch, float deg) {
 namespace servo {
 
 void init() {
+#ifdef ARDUINO_ARCH_ESP32
+  Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
+#endif
   pwm.begin();
   pwm.setPWMFreq(50);
   standby();

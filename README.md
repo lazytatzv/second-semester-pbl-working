@@ -6,9 +6,27 @@ Arduino Uno + PCA9685 サーボドライバで動く 4 脚クロール歩容ロ�
 
 ## 1. 書き込みとシリアル接続
 
+ファームウェアは **足回り (`src/locomotion/`)** と **カメラ (`src/vision/`)** で分離しています。用途に応じて `-e` で環境を選んでビルド・書き込みします。
+
+| 環境 (`-e`) | 対象ボード | 内容 |
+|---|---|---|
+| `uno` (デフォルト) | Arduino Uno | 足回り単体 (`src/locomotion/`) |
+| `esp32_locomotion` | Freenove ESP32-WROVER CAM | 足回り単体 (`src/locomotion/`、I2C: `SDA=GPIO13`, `SCL=GPIO14`) |
+| `esp32_vision` | Freenove ESP32-WROVER CAM | カメラ単体テスト (`src/vision/`、160×120 RGB565 オンチップ色検出) |
+
 ```bash
-pio run -t upload              # ビルドして Arduino Uno に書き込む
-pio device monitor             # シリアルモニタを開く (115200 bps, Ctrl+C で終了)
+# 足回り (Arduino Uno)
+pio run -e uno -t upload
+pio device monitor -e uno
+
+# 足回り (ESP32-WROVER-CAM 単体)
+pio run -e esp32_locomotion -t upload
+pio device monitor -e esp32_locomotion
+
+# カメラ単体テスト (ESP32-WROVER-CAM)
+pio run -e esp32_vision -t upload
+pio device monitor -e esp32_vision
+python3 sim/cam_snap.py        # デバッグ用: 160x120 スナップショットを sim/cam_snap.png に保存
 ```
 
 > **Arduino IDE のシリアルモニタを使う場合**
