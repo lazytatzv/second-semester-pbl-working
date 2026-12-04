@@ -14,5 +14,6 @@ void setup() {
 void loop() {
   cmd::update();
   gait::update(LOOP_DT_MS);
+  servo::update();  // 目標角度へ角速度制限つきで追従
   delay(LOOP_DT_MS);
 }

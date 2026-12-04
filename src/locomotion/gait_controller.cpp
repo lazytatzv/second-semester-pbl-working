@@ -8,6 +8,9 @@ float phase = 0.0f;
 float speed = 1.0f;
 float turn  = 0.0f;
 
+// 歩行開始時に待機姿勢から歩容へなじませるための 0→1 係数
+static float startBlend = 1.0f;
+
 // 前脚は+1、後脚は-1
 static float xSign(uint8_t i) { return (i == 0 || i == 1) ? 1.0f : -1.0f; }
 
@@ -33,6 +36,10 @@ static float yawBodyShift(uint8_t i, float p) {
 }
 
 void start() {
+  if (!walking) {
+    phase = 0.0f;
+    startBlend = 0.0f;  // 待機姿勢からゆっくり歩容へ移行
+  }
   walking = true;
   Serial.println(F("[Gait] start"));
 }
@@ -40,7 +47,7 @@ void start() {
 void stop() {
   walking = false;
   phase = 0.0f;
-  servo::standby();
+  servo::standby();  // 目標値を戻すだけ。実際の移動は servo::update() が滑らかに行う
   Serial.println(F("[Gait] stop"));
 }
 
@@ -49,6 +56,11 @@ void setTurn(float v)  { turn  = constrain(v, -1.0f, 1.0f); }
 
 void update(uint16_t dtMs) {
   if (!walking) return;
+
+  if (startBlend < 1.0f) {
+    startBlend += (dtMs / 1000.0f) / GAIT_START_RAMP_SEC;
+    if (startBlend > 1.0f) startBlend = 1.0f;
+  }
 
   phase += dtMs / 1000.0f / CYCLE_SEC;
   if (phase >= 1.0f) phase -= 1.0f;
@@ -68,9 +80,17 @@ void update(uint16_t dtMs) {
 
     float yawShift = yawBodyShift(i, phase);
     float drive = (speed + ySign(i) * turn) * yaw;
+
+    float yawWalk  = NEUTRAL + LEGS[i].yawDir  * (YAW_AMP * drive + yawShift);
+    float kneeWalk = NEUTRAL + LEGS[i].kneeDir * (KNEE_STANCE + KNEE_LIFT * lift);
+
+    // 待機姿勢 (yaw=NEUTRAL, knee=NEUTRAL±KNEE_STANCE) とのブレンド
+    float yawStand  = NEUTRAL;
+    float kneeStand = NEUTRAL + LEGS[i].kneeDir * KNEE_STANCE;
+
     servo::setLeg(i,
-      NEUTRAL + LEGS[i].yawDir  * (YAW_AMP * drive + yawShift),
-      NEUTRAL + LEGS[i].kneeDir * (KNEE_STANCE + KNEE_LIFT * lift));
+      yawStand  + (yawWalk  - yawStand)  * startBlend,
+      kneeStand + (kneeWalk - kneeStand) * startBlend);
   }
 }
 
