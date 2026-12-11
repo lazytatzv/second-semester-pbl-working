@@ -15,8 +15,8 @@ static constexpr int ONBOARD_LED_PIN = 2;
 // GPIO32/33 はカメラ未使用かつ空いている。
 static constexpr int      LINK_TX_PIN    = 32;
 static constexpr int      LINK_RX_PIN    = 33;  // 未使用 (受信しない)
-static constexpr uint32_t LINK_BAUD      = 57600;
-static constexpr uint32_t SEND_INTERVAL_MS = 20;  // 最大 50 Hz
+static constexpr uint32_t LINK_BAUD      = 9600;
+static constexpr uint32_t SEND_INTERVAL_MS = 50;  // 20 Hz (SoftwareSerial の負荷を抑える)
 
 static HardwareSerial arduinoLink(2);  // UART2
 
@@ -91,12 +91,12 @@ void loop() {
 
   digitalWrite(ONBOARD_LED_PIN, d.found ? HIGH : LOW);
 
-  // Arduino へ重心 X 座標を送る。見失ったフレームは -1。
+  // Arduino へ重心 X 座標を "#<cx>\n" で送る。見失ったフレームは "#-1"。
   static uint32_t lastSendMs = 0;
   uint32_t nowMs = millis();
   if (nowMs - lastSendMs >= SEND_INTERVAL_MS) {
     lastSendMs = nowMs;
-    arduinoLink.println(d.found ? static_cast<int>(d.cx) : -1);
+    arduinoLink.printf("#%d\n", d.found ? static_cast<int>(d.cx) : -1);
   }
 
   static uint32_t lastPrintMs = 0;
