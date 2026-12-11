@@ -20,9 +20,9 @@ struct LegConfig {
 // ※ `check` コマンドで1本ずつ動かしたとき、「上がる → 前に振る → 後ろに振る」になるよう yawDir/kneeDir を合わせる
 const LegConfig LEGS[4] = {
   // name  chY chK  yDir kDir  yTrim  kTrim  offset
-  { "FL",   15,  14,   +1,  -1,  0.0f,  0.0f,  0.00f },
-  { "FR",   0,  1,   -1,  -1,  0.0f,  0.0f,  0.50f },
-  { "RL",   13,  12,   +1,  +1,  0.0f,  0.0f,  0.25f },
+  { "FL",   14,  15,   +1,  -1,  0.0f,  0.0f,  0.00f },
+  { "FR",   1,  0,   -1,  -1,  0.0f,  -10.0f,  0.50f },
+  { "RL",   12,  13,   +1,  +1,  -25.0f,  0.0f,  0.25f },
   { "RR",   2,  3,   -1,  +1,  0.0f,  0.0f,  0.75f },
 };
 
@@ -45,7 +45,7 @@ const float KNEE_STANCE = 25.0f;
 
 // 遊脚時に立ち姿勢(KNEE_STANCE)からさらに膝を上げる角度 [deg]
 // KNEE_STANCE=25°のとき: 28°で約21mm、48°で約43mm 足先が上がる (3cm段差には45°〜50°が必要)
-const float KNEE_LIFT   = 48.0f;
+const float KNEE_LIFT   = 55.0f;
 
 // 1周期(1.0)のうち、1本の脚を空中へ上げている割合 (0.0〜0.25)
 // 0.20 なら、各脚が 20% ずつ順番に浮き、残り 20% (各切り替え間の 5%×4回) は4脚すべてが接地する
@@ -78,7 +78,7 @@ const uint16_t SERVO_STARTUP_SETTLE_MS = 500;
 // 起動時に待機姿勢へ1チャンネルずつ動かす間隔 [ms]
 // 8個同時にトルクが入ると突入電流で電源が落ちるため、1個ずつ動かす。
 // 電源が弱くて起動時にリセットする場合は 300〜400 に増やす
-const uint16_t SERVO_STARTUP_STAGGER_MS = 250;
+const uint16_t SERVO_STARTUP_STAGGER_MS = 300;
 
 // 歩行開始時に待機姿勢から歩容へなじませる時間 [秒]
 const float    GAIT_START_RAMP_SEC = 0.8f;
