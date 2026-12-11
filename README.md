@@ -12,7 +12,8 @@ Arduino Uno + PCA9685 サーボドライバで動く 4 脚クロール歩容ロ�
 |---|---|---|
 | `uno` (デフォルト) | Arduino Uno | 足回り単体 (`src/locomotion/`) |
 | `esp32_locomotion` | Freenove ESP32-WROVER CAM | 足回り単体 (`src/locomotion/`、I2C: `SDA=GPIO13`, `SCL=GPIO14`) |
-| `esp32_vision` | Freenove ESP32-WROVER CAM | カメラ単体テスト (`src/vision/`、160×120 RGB565 オンチップ色検出) |
+| `esp32_vision` | Freenove ESP32-WROVER CAM | カメラ単体テスト (`src/vision/`、160×120 RGB565 オンチップ色検出、青ボールのX座標をUART送信) |
+| `arduino_serial` | Arduino Uno | UART受信テスト (`src/serial/`、ESP32からボールX座標を受信) |
 
 ```bash
 # 足回り (Arduino Uno)
@@ -27,7 +28,25 @@ pio device monitor -e esp32_locomotion
 pio run -e esp32_vision -t upload
 pio device monitor -e esp32_vision
 python3 sim/cam_snap.py        # デバッグ用: 160x120 スナップショットを sim/cam_snap.png に保存
+
+# 受信テスト (Arduino Uno)
+pio run -e arduino_serial -t upload
+pio device monitor -e arduino_serial
 ```
+
+### ESP32 → Arduino の UART 通信
+
+`esp32_vision` は起動時に **青 (BLUE)** をターゲットにし、検出したボールの重心 X 座標を UART2 で送り続けます。
+
+| ESP32-WROVER-CAM | Arduino Uno |
+|---|---|
+| GPIO32 (TX) | D10 (SoftwareSerial RX) |
+| GND | GND (必ず共通) |
+| GPIO33 (RX) | つながない (Uno の TX は 5V) |
+
+- ボーレート: **57600**
+- フォーマット: 1 行 1 値 (`"0"`〜`"159"` = 重心 X [px]、`"-1"` = 見失い)
+- ピン・ボーレートは `src/vision/main_vision.cpp` と `src/serial/serial_main.cpp` の定数で変更できます。
 
 > **Arduino IDE のシリアルモニタを使う場合**
 > - ボーレートを **115200 baud** に設定する

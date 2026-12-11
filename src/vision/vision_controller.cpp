@@ -36,7 +36,7 @@ static const ColorTarget PRESETS[] = {
   { "BLUE",   190, 250, 80, 45 },
 };
 
-static ColorTarget target = PRESETS[0];
+static ColorTarget target = PRESETS[4];  // 起動時は青 (BLUE)
 
 // =============================================================================
 // 高速整数 RGB565 (Big-Endian) -> HSV 変換

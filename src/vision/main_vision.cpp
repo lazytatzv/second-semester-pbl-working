@@ -1,9 +1,24 @@
 // Freenove ESP32-WROVER CAM カメラ単体テスト用エントリ (env: esp32_vision)
 // 足回りコードとは完全に独立してビルド・書き込み・動作確認できる。
+//
+// 青いボールの重心 X 座標を Arduino Uno へ UART2 で送る。
+//   ESP32 GPIO32 (TX) --> Uno D10 (RX)
+//   GND <--> GND (必ず共通接地)
+//   Uno TX は 5V なので ESP32 の RX にはつながない
 #include <Arduino.h>
 #include "vision_controller.h"
 
 static constexpr int ONBOARD_LED_PIN = 2;
+
+// ---- Arduino へ座標を送る UART ----
+// GPIO16/17 はモジュール内蔵 PSRAM が使用しているので使えない。
+// GPIO32/33 はカメラ未使用かつ空いている。
+static constexpr int      LINK_TX_PIN    = 32;
+static constexpr int      LINK_RX_PIN    = 33;  // 未使用 (受信しない)
+static constexpr uint32_t LINK_BAUD      = 57600;
+static constexpr uint32_t SEND_INTERVAL_MS = 20;  // 最大 50 Hz
+
+static HardwareSerial arduinoLink(2);  // UART2
 
 static bool asciiNext = false;
 static bool calNext   = false;
@@ -11,7 +26,7 @@ static bool snapNext  = false;
 static bool streamLog = true;
 
 static void printHelp() {
-  Serial.println(F("Commands: red | orange | yellow | green | blue | cal | ascii | snap | stream | help"));
+  Serial.println(F("Commands: red | orange | yellow | green | blue (default) | cal | ascii | snap | stream | help"));
 }
 
 static void handleSerial() {
@@ -42,6 +57,9 @@ void setup() {
   Serial.begin(115200);
   pinMode(ONBOARD_LED_PIN, OUTPUT);
   digitalWrite(ONBOARD_LED_PIN, LOW);
+
+  arduinoLink.begin(LINK_BAUD, SERIAL_8N1, LINK_RX_PIN, LINK_TX_PIN);
+
   delay(500);
 
   Serial.println();
@@ -52,7 +70,10 @@ void setup() {
     Serial.println(F("Camera init failed. Check ribbon cable and board type."));
     while (true) { delay(1000); }
   }
-  Serial.println(F("Camera initialized (160x120 RGB565, NO Wi-Fi, NO PC transfer)."));
+  vision::setPreset("blue");
+  Serial.printf("Camera initialized (160x120 RGB565). Target=%s\n", vision::getTarget().name);
+  Serial.printf("UART2 -> Arduino: TX=GPIO%d RX=GPIO%d %lu baud\n",
+                LINK_TX_PIN, LINK_RX_PIN, (unsigned long)LINK_BAUD);
   printHelp();
 }
 
@@ -70,8 +91,15 @@ void loop() {
 
   digitalWrite(ONBOARD_LED_PIN, d.found ? HIGH : LOW);
 
-  static uint32_t lastPrintMs = 0;
+  // Arduino へ重心 X 座標を送る。見失ったフレームは -1。
+  static uint32_t lastSendMs = 0;
   uint32_t nowMs = millis();
+  if (nowMs - lastSendMs >= SEND_INTERVAL_MS) {
+    lastSendMs = nowMs;
+    arduinoLink.println(d.found ? static_cast<int>(d.cx) : -1);
+  }
+
+  static uint32_t lastPrintMs = 0;
   if (streamLog && (nowMs - lastPrintMs >= 100)) {
     lastPrintMs = nowMs;
     float totalMs = d.capMs + d.procMs;
