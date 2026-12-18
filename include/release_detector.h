@@ -22,6 +22,7 @@ const char* releaseStateName(ReleaseState st);
 struct ReleaseConfig {
   uint32_t holdStableMs      = 400;  // 静止判定に必要な連続安定時間 [ms]
   int16_t  stableCxTolPx     = 5;    // 静止判定の重心X許容差 [px]
+  int16_t  stableCyTolPx     = 6;    // 静止判定の重心Y許容差 [px]
   uint32_t stablePxTolMin    = 12;   // 静止判定の面積許容差の下限 [px]
   uint8_t  stablePxDivisor   = 5;    // 面積許容差 = max(min, px / divisor) (20%)
   uint8_t  growthFrames      = 3;    // 連続して増加している必要があるフレーム数
@@ -37,7 +38,7 @@ class ReleaseDetector {
   // 1 フレーム分の検出結果を入力する。
   // found=false を渡したフレーム (ボール未検出・フレーム取得失敗) は
   // 追跡をリセットし、欠落フレームをまたいで増加を数えない。
-  ReleaseState update(bool found, int16_t cx, uint32_t pixels, uint32_t nowMs) {
+  ReleaseState update(bool found, int16_t cx, int16_t cy, uint32_t pixels, uint32_t nowMs) {
     if (state_ == ReleaseState::TRIGGERED) {
       return state_;  // ラッチ中は手動 reset まで状態を維持
     }
@@ -52,9 +53,11 @@ class ReleaseDetector {
       state_ = ReleaseState::READY;
       stableSinceMs_ = nowMs;
       stableAnchorCx_ = cx;
+      stableAnchorCy_ = cy;
       stableAnchorPixels_ = pixels;
       growthStreak_ = 0;
       prevCx_ = cx;
+      prevCy_ = cy;
       prevPixels_ = pixels;
       hasPrev_ = true;
       return state_;
@@ -65,10 +68,12 @@ class ReleaseDetector {
       // ずれも制限する。ゆっくりしたドリフトを「静止」と誤認しないため。
       bool stable = hasPrev_ &&
                     absDiff(cx, prevCx_) <= cfg_.stableCxTolPx &&
+                    absDiff(cy, prevCy_) <= cfg_.stableCyTolPx &&
                     absDiff(static_cast<int32_t>(pixels),
                             static_cast<int32_t>(prevPixels_)) <=
                         static_cast<int32_t>(pxTolerance(prevPixels_)) &&
                     absDiff(cx, stableAnchorCx_) <= cfg_.stableCxTolPx &&
+                    absDiff(cy, stableAnchorCy_) <= cfg_.stableCyTolPx &&
                     absDiff(static_cast<int32_t>(pixels),
                             static_cast<int32_t>(stableAnchorPixels_)) <=
                         static_cast<int32_t>(pxTolerance(stableAnchorPixels_));
@@ -76,9 +81,11 @@ class ReleaseDetector {
         // 安定区間を最初からやり直す
         stableSinceMs_ = nowMs;
         stableAnchorCx_ = cx;
+        stableAnchorCy_ = cy;
         stableAnchorPixels_ = pixels;
       }
       prevCx_ = cx;
+      prevCy_ = cy;
       prevPixels_ = pixels;
       hasPrev_ = true;
 
@@ -115,6 +122,7 @@ class ReleaseDetector {
     }
 
     prevCx_ = cx;
+    prevCy_ = cy;
     prevPixels_ = pixels;
     hasPrev_ = true;
     return state_;
@@ -142,9 +150,11 @@ class ReleaseDetector {
   void resetTracking() {
     hasPrev_ = false;
     prevCx_ = -1;
+    prevCy_ = -1;
     prevPixels_ = 0;
     stableSinceMs_ = 0;
     stableAnchorCx_ = -1;
+    stableAnchorCy_ = -1;
     stableAnchorPixels_ = 0;
     growthStreak_ = 0;
     streakStartPx_ = 0;
@@ -154,9 +164,11 @@ class ReleaseDetector {
   ReleaseState state_ = ReleaseState::IDLE;
   bool hasPrev_ = false;
   int16_t prevCx_ = -1;
+  int16_t prevCy_ = -1;
   uint32_t prevPixels_ = 0;
   uint32_t stableSinceMs_ = 0;
   int16_t stableAnchorCx_ = -1;
+  int16_t stableAnchorCy_ = -1;
   uint32_t stableAnchorPixels_ = 0;
   uint8_t growthStreak_ = 0;
   uint32_t streakStartPx_ = 0;

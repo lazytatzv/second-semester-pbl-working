@@ -18,7 +18,7 @@ static constexpr int      LINK_TX_PIN    = 32;
 static constexpr int      LINK_RX_PIN    = 33;  // 未使用 (受信しない)
 static constexpr uint32_t LINK_BAUD      = 9600;
 // 送信間隔の間引きは廃止し、処理したフレームを毎回送る。
-// "#119,400,1\n" は最大12バイト (約12.5ms@9600bps) なので 30fps でも十分間に合う。
+// "#119,159,4800,1\n" は最大16バイト (約16.7ms@9600bps) なので 30fps でも十分間に合う。
 
 static HardwareSerial arduinoLink(2);  // UART2
 
@@ -91,9 +91,9 @@ void loop() {
   uint32_t nowMs = millis();
 
   if (!d.ok) {
-    releaseDetector.update(false, -1, 0, nowMs);
+    releaseDetector.update(false, -1, -1, 0, nowMs);
     // Uno 側のタイムアウトを待たずに即座に見失いを伝える (ラッチは維持)
-    arduinoLink.printf("#-1,0,%d\n", releaseDetector.triggered() ? 1 : 0);
+    arduinoLink.printf("#-1,-1,0,%d\n", releaseDetector.triggered() ? 1 : 0);
     Serial.println(F("[WARN] fb_get failed"));
     delay(50);
     return;
@@ -101,8 +101,10 @@ void loop() {
 
   // 放出検出: フレームが欠けた場合も必ず not-found として渡し、
   // 欠落フレームをまたいで px 増加を数えないようにする。
+  // cy は坂の下り方向の変化も見えるが、向きはカメラ設置に依存するため
+  // ここでは「保持中の静止判定」にのみ使い、トリガー判定は px 増加で行う。
   vision::ReleaseState prevRel = releaseDetector.state();
-  vision::ReleaseState rel = releaseDetector.update(d.found, d.cx, d.pixels, nowMs);
+  vision::ReleaseState rel = releaseDetector.update(d.found, d.cx, d.cy, d.pixels, nowMs);
   if (rel != prevRel) {
     Serial.printf("[REL] %s -> %s (cx=%d px=%lu)\n",
                   vision::releaseStateName(prevRel), vision::releaseStateName(rel),
@@ -111,10 +113,11 @@ void loop() {
 
   digitalWrite(ONBOARD_LED_PIN, d.found ? HIGH : LOW);
 
-  // Arduino へ "#<cx>,<px>,<trig>\n" を毎フレーム送る。
-  // cx=-1 は見失い、trig=1 は放出検出のラッチ (ESP32 側で reset するまで 1)。
-  arduinoLink.printf("#%d,%lu,%d\n",
+  // Arduino へ "#<cx>,<cy>,<px>,<trig>\n" を毎フレーム送る。
+  // cx/cy=-1 は見失い、trig=1 は放出検出のラッチ (ESP32 側で reset するまで 1)。
+  arduinoLink.printf("#%d,%d,%lu,%d\n",
                      d.found ? static_cast<int>(d.cx) : -1,
+                     d.found ? static_cast<int>(d.cy) : -1,
                      (unsigned long)d.pixels,
                      releaseDetector.triggered() ? 1 : 0);
 
