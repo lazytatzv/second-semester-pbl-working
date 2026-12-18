@@ -18,7 +18,7 @@ static constexpr int      LINK_TX_PIN    = 32;
 static constexpr int      LINK_RX_PIN    = 33;  // 未使用 (受信しない)
 static constexpr uint32_t LINK_BAUD      = 9600;
 // 送信間隔の間引きは廃止し、処理したフレームを毎回送る。
-// "#159,400,1\n" は最大12バイト (約12.5ms@9600bps) なので 30fps でも十分間に合う。
+// "#119,400,1\n" は最大12バイト (約12.5ms@9600bps) なので 30fps でも十分間に合う。
 
 static HardwareSerial arduinoLink(2);  // UART2
 

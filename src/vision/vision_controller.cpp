@@ -29,6 +29,11 @@ static constexpr int PCLK_GPIO_NUM  = 22;
 static constexpr uint32_t MIN_BLOB_PIXELS = 40;  // ノイズ除去用の最小面積 [px]
 static constexpr uint32_t CAM_XCLK_HZ = 24000000;  // 20MHz→24MHzで読み出し高速化 (不安定なら20000000に戻す)
 
+// カメラの取り付け回転 (raw 画像を時計回りに何度回すと正立するか)。
+// 90/270 のとき論理画像は 120x160 になり、cx の範囲は 0..119 になる。
+// 左右が逆に表示される場合は 90 <-> 270 を入れ替える。
+static constexpr int CAMERA_ROTATION_DEG = 90;
+
 static const ColorTarget PRESETS[] = {
   { "RED",    342,  18, 95, 50 },
   { "ORANGE",  12,  36, 95, 60 },
@@ -272,16 +277,40 @@ Detection step(bool calibrateCenter, bool printAscii, bool sendSnap) {
   res.procMs = (tProc - tCap) / 1000.0f;
 
   if (res.found) {
-    res.cx   = static_cast<int16_t>(sumX / count);
-    res.cy   = static_cast<int16_t>(sumY / count);
-    res.errX = (res.cx - w * 0.5f) / (w * 0.5f);
+    const int16_t rawCx = static_cast<int16_t>(sumX / count);
+    const int16_t rawCy = static_cast<int16_t>(sumY / count);
+    const bool swapped = (CAMERA_ROTATION_DEG % 180) != 0;
+    const int logicalW = swapped ? h : w;
+
+    // 重心をカメラ取り付け角に合わせて論理座標へ回転する。
+    // 90° CW: (rawX, rawY) -> (h-1-rawY, rawX)
+    // 270° CW: (rawX, rawY) -> (rawY, w-1-rawX)
+    int16_t lx = rawCx;
+    int16_t ly = rawCy;
+    if (CAMERA_ROTATION_DEG == 90) {
+      lx = static_cast<int16_t>(h - 1 - rawCy);
+      ly = rawCx;
+    } else if (CAMERA_ROTATION_DEG == 180) {
+      lx = static_cast<int16_t>(w - 1 - rawCx);
+      ly = static_cast<int16_t>(h - 1 - rawCy);
+    } else if (CAMERA_ROTATION_DEG == 270) {
+      lx = rawCy;
+      ly = static_cast<int16_t>(w - 1 - rawCx);
+    }
+
+    res.cx   = lx;
+    res.cy   = ly;
+    res.errX = (res.cx - logicalW * 0.5f) / (logicalW * 0.5f);
     if (res.errX < -0.25f)      res.zone = Zone::LEFT;
     else if (res.errX > 0.25f)  res.zone = Zone::RIGHT;
     else                        res.zone = Zone::CENTER;
-  }
 
-  if (printAscii) {
-    printAsciiMask(fb, res.cx, res.cy, res.found);
+    // デバッグ用 ASCII マスクは raw 画像の座標系で表示する
+    if (printAscii) {
+      printAsciiMask(fb, rawCx, rawCy, true);
+    }
+  } else if (printAscii) {
+    printAsciiMask(fb, -1, -1, false);
   }
   if (sendSnap) {
     sendSnapshot(fb, res.cx, res.cy, res.pixels);

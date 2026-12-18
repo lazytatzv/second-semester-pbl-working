@@ -14,7 +14,7 @@
 //   - モニタのボーレートは 9600 に合わせる (Uno の Serial が 9600 のため)。
 //
 // 受信フォーマット: "#<cx>,<px>,<trig>\n"
-//   cx   : 0..159 = ボールの重心 X 座標 [px]、-1 = 見失い
+//   cx   : 0..119 = ボールの重心 X 座標 [px] (カメラ90°回転補正後)、-1 = 見失い
 //   px   : 検出ピクセル数 (2px 間引きカウント)
 //   trig : 1 = 放出検出ラッチ中 (ESP32 側で reset するまで 1)、0 = 未検出
 //   旧フォーマット "#<cx>\n" も受け付ける (px=0, trig=0 扱い)。
@@ -24,7 +24,7 @@ static constexpr uint32_t LINK_BAUD        = 9600;
 static constexpr uint32_t LOST_TIMEOUT_MS  = 500;  // これ以上受信が無ければ見失い扱い
 
 static constexpr int16_t X_MIN = 0;
-static constexpr int16_t X_MAX = 159;  // QQVGA の幅 - 1
+static constexpr int16_t X_MAX = 119;  // 90°回転補正後の論理幅 120px - 1
 static constexpr int32_t PX_MAX = 4800;  // 160*120/4 (2px 間引きの最大値)
 
 // D0 = RX, D1 = TX。受信は Serial から、ログ出力も同じ Serial へ。

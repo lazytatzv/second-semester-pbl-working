@@ -27,7 +27,7 @@ pio device monitor -e esp32_locomotion
 # カメラ単体テスト (ESP32-WROVER-CAM)
 pio run -e esp32_vision -t upload
 pio device monitor -e esp32_vision
-python3 sim/cam_snap.py        # デバッグ用: 160x120 スナップショットを sim/cam_snap.png に保存
+python3 sim/cam_snap.py        # デバッグ用: スナップショットを回転補正して sim/cam_snap.png に保存 (120x160)
 
 # 受信テスト (Arduino Uno)
 pio run -e arduino_serial -t upload
@@ -46,11 +46,12 @@ pio device monitor -e arduino_serial
 
 - ボーレート: **9600**(モニタも `9600` で開く)
 - フォーマット: `#<cx>,<px>,<trig>\n`
-  - `cx`: `"0"`〜`"159"` = 重心 X [px]、`"-1"` = 見失い
+  - `cx`: `"0"`〜`"119"` = 重心 X [px] (カメラ90°回転補正後の左右方向。論理画像は 120×160)、`"-1"` = 見失い
   - `px`: 検出ピクセル数 (2px 間引きカウント)。`cx=-1` のときも生の値を送る
   - `trig`: `"1"` = 放出検出ラッチ中、`"0"` = 未検出。ESP32 側で `reset` するまで `1` のまま
   - 旧フォーマット `#<cx>\n` も Uno 側は受け付けます (`px=0`, `trig` は変更しない)
 - ピン・ボーレートは `src/vision/main_vision.cpp` と `src/serial/serial_main.cpp` の定数で変更できます。
+- カメラの取り付け角は `src/vision/vision_controller.cpp` の `CAMERA_ROTATION_DEG` (デフォルト `90`: 画像を時計回りに90°回して正立) で補正します。左右が逆になる場合は `270` に変更してください (`sim/cam_snap.py --rotation` も合わせる)。
 
 ### 放出検出 (誤検出対策)
 

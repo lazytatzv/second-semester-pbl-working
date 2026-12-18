@@ -55,6 +55,8 @@ def main() -> None:
     ap.add_argument("--baud", type=int, default=115200)
     ap.add_argument("--out", default="sim/cam_snap.png")
     ap.add_argument("--scale", type=int, default=4, help="Nearest-neighbor upscale factor (default: 4 -> 640x480)")
+    ap.add_argument("--rotation", type=int, default=90, choices=(0, 90, 180, 270),
+                    help="Clockwise rotation to upright the image (default: 90, matches CAMERA_ROTATION_DEG)")
     ap.add_argument("--cmd", default="", help="Optional command before snap (e.g. red, orange, cal)")
     args = ap.parse_args()
 
@@ -83,6 +85,11 @@ def main() -> None:
     dt = time.time() - t0
 
     rgb = rgb565_to_rgb888(raw, w, h)
+    # ESP32 が返す cx/cy は回転補正後の論理座標なので、表示画像も同じ向きに回す。
+    # 時計回り rotation° = numpy.rot90(k=-rotation/90) (numpy の正の k は反時計回り)
+    if args.rotation:
+        rgb = np.rot90(rgb, k=-(args.rotation // 90))
+    h, w, _ = rgb.shape
     img = Image.fromarray(rgb, mode="RGB")
     if args.scale > 1:
         img = img.resize((w * args.scale, h * args.scale), Image.Resampling.NEAREST)
