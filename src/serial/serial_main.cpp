@@ -1,5 +1,5 @@
-// Arduino Uno: ESP32-WROVER-CAM から UART で送られてくる青いボールの X 座標を受信する
-// (env: arduino_serial)  ※ RX = D0 (ハードウェア UART0) 版
+// Arduino Uno: ESP32-WROVER-CAM から UART で送られてくる青いボールの
+// X 座標・面積・放出検出フラグを受信する (env: arduino_serial) ※ RX = D0 版
 //
 // 配線:
 //   ESP32 GPIO32 (TX) --> Uno D0 (RX)
@@ -13,9 +13,11 @@
 //   - モニタは「見るだけ」にする。PC から文字を送ると ESP32 のデータと衝突する。
 //   - モニタのボーレートは 9600 に合わせる (Uno の Serial が 9600 のため)。
 //
-// 受信フォーマット: "#<値>\n"
-//   "#0" .. "#159"  ボールの重心 X 座標 [px]
-//   "#-1"           ボールを見失った
+// 受信フォーマット: "#<cx>,<px>,<trig>\n"
+//   cx   : 0..159 = ボールの重心 X 座標 [px]、-1 = 見失い
+//   px   : 検出ピクセル数 (2px 間引きカウント)
+//   trig : 1 = 放出検出ラッチ中 (ESP32 側で reset するまで 1)、0 = 未検出
+//   旧フォーマット "#<cx>\n" も受け付ける (px=0, trig=0 扱い)。
 #include <Arduino.h>
 
 static constexpr uint32_t LINK_BAUD        = 9600;
@@ -23,28 +25,71 @@ static constexpr uint32_t LOST_TIMEOUT_MS  = 500;  // これ以上受信が無�
 
 static constexpr int16_t X_MIN = 0;
 static constexpr int16_t X_MAX = 159;  // QQVGA の幅 - 1
+static constexpr int32_t PX_MAX = 4800;  // 160*120/4 (2px 間引きの最大値)
 
 // D0 = RX, D1 = TX。受信は Serial から、ログ出力も同じ Serial へ。
-static char     lineBuf[6];
+static char     lineBuf[20];
 static uint8_t  lineLen    = 0;
 static bool     inFrame    = false;
 static int16_t  ballX      = -1;
 static bool     hasBall    = false;
+static uint16_t ballPx     = 0;
+static bool     releaseTrig = false;
 static uint32_t lastRxMs   = 0;
+
+// 符号付き10進数1フィールドを厳密にパースする ("-" だけや空文字は無効)
+static bool parseIntField(const char* s, int32_t* out) {
+  if (s == nullptr || *s == '\0') return false;
+  bool neg = false;
+  if (*s == '-') {
+    neg = true;
+    s++;
+    if (*s == '\0') return false;
+  }
+  int32_t v = 0;
+  for (; *s != '\0'; ++s) {
+    if (*s < '0' || *s > '9') return false;  // 想定外の文字
+    v = v * 10 + (*s - '0');
+    if (v > 100000) return false;            // 桁あふれ防止
+  }
+  *out = neg ? -v : v;
+  return true;
+}
 
 static void handleFrame() {
   lineBuf[lineLen] = '\0';
   lineLen = 0;
 
-  // "-" だけ等の壊れた値は捨てる
-  if (lineBuf[0] == '-' && lineBuf[1] == '\0') return;
+  // カンマ区切りで最大3フィールドに分割
+  char* fields[3] = { lineBuf, nullptr, nullptr };
+  uint8_t nf = 1;
+  for (char* p = lineBuf; *p != '\0'; ++p) {
+    if (*p == ',') {
+      *p = '\0';
+      if (nf >= 3) return;  // フィールド過多は破損とみなして捨てる
+      fields[nf++] = p + 1;
+    }
+  }
 
-  int x = atoi(lineBuf);
-  if (x != -1 && (x < X_MIN || x > X_MAX)) return;  // 破損値は無視
+  int32_t cx = 0;
+  if (!parseIntField(fields[0], &cx)) return;
+  if (cx != -1 && (cx < X_MIN || cx > X_MAX)) return;  // 破損値は無視
 
-  hasBall  = (x >= 0);
-  ballX    = hasBall ? static_cast<int16_t>(x) : -1;
-  lastRxMs = millis();
+  int32_t px = 0;
+  if (nf >= 2) {
+    if (!parseIntField(fields[1], &px) || px < 0 || px > PX_MAX) return;
+  }
+
+  int32_t trig = 0;
+  if (nf >= 3) {
+    if (!parseIntField(fields[2], &trig) || (trig != 0 && trig != 1)) return;
+  }
+
+  hasBall     = (cx >= 0);
+  ballX       = hasBall ? static_cast<int16_t>(cx) : -1;
+  ballPx      = static_cast<uint16_t>(px);
+  if (nf >= 3) releaseTrig = (trig == 1);  // 旧フォーマットではラッチを変更しない
+  lastRxMs    = millis();
 }
 
 void setup() {
@@ -71,7 +116,7 @@ void loop() {
     }
     if (!inFrame) continue;  // フレーム外の文字は無視
 
-    if ((c >= '0' && c <= '9') || c == '-') {
+    if ((c >= '0' && c <= '9') || c == '-' || c == ',') {
       if (lineLen < sizeof(lineBuf) - 1) lineBuf[lineLen++] = c;
       else { inFrame = false; lineLen = 0; }  // 長すぎる行は次の '#' まで捨てる
     } else {
@@ -81,6 +126,7 @@ void loop() {
   }
 
   // データが途絶えたらボールを見失った扱いにする
+  // (放出検出ラッチはリンク断でも保持する。ESP32 側の reset で 0 が届く)
   if (hasBall && (millis() - lastRxMs > LOST_TIMEOUT_MS)) {
     hasBall = false;
     ballX = -1;
@@ -92,5 +138,13 @@ void loop() {
     lastPrintedX = ballX;
     Serial.print(F("ballX="));
     Serial.println(ballX);
+  }
+  static bool lastPrintedTrig = false;
+  if (releaseTrig != lastPrintedTrig) {
+    lastPrintedTrig = releaseTrig;
+    Serial.print(F("trig="));
+    Serial.print(releaseTrig ? 1 : 0);
+    Serial.print(F(" px="));
+    Serial.println(ballPx);
   }
 }

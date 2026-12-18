@@ -12,8 +12,8 @@ Arduino Uno + PCA9685 サーボドライバで動く 4 脚クロール歩容ロ�
 |---|---|---|
 | `uno` (デフォルト) | Arduino Uno | 足回り単体 (`src/locomotion/`) |
 | `esp32_locomotion` | Freenove ESP32-WROVER CAM | 足回り単体 (`src/locomotion/`、I2C: `SDA=GPIO13`, `SCL=GPIO14`) |
-| `esp32_vision` | Freenove ESP32-WROVER CAM | カメラ単体テスト (`src/vision/`、160×120 RGB565 オンチップ色検出、青ボールのX座標をUART送信) |
-| `arduino_serial` | Arduino Uno | UART受信テスト (`src/serial/`、ESP32からボールX座標を受信) |
+| `esp32_vision` | Freenove ESP32-WROVER CAM | カメラ単体テスト (`src/vision/`、160×120 RGB565 オンチップ色検出、青ボールのX座標・放出検出をUART送信) |
+| `arduino_serial` | Arduino Uno | UART受信テスト (`src/serial/`、ESP32からボールX座標・放出フラグを受信) |
 
 ```bash
 # 足回り (Arduino Uno)
@@ -36,7 +36,7 @@ pio device monitor -e arduino_serial
 
 ### ESP32 → Arduino の UART 通信
 
-`esp32_vision` は起動時に **青 (BLUE)** をターゲットにし、検出したボールの重心 X 座標を UART2 で送り続けます。
+`esp32_vision` は起動時に **青 (BLUE)** をターゲットにし、検出したボールの重心 X 座標・面積・放出検出フラグを UART2 で毎フレーム (約 30fps) 送ります。
 
 | ESP32-WROVER-CAM | Arduino Uno |
 |---|---|
@@ -45,8 +45,31 @@ pio device monitor -e arduino_serial
 | GPIO33 (RX) | つながない (Uno の TX は 5V) |
 
 - ボーレート: **9600**(モニタも `9600` で開く)
-- フォーマット: `#<値>\n` (`"#0"`〜`"#159"` = 重心 X [px]、`"#-1"` = 見失い)
+- フォーマット: `#<cx>,<px>,<trig>\n`
+  - `cx`: `"0"`〜`"159"` = 重心 X [px]、`"-1"` = 見失い
+  - `px`: 検出ピクセル数 (2px 間引きカウント)。`cx=-1` のときも生の値を送る
+  - `trig`: `"1"` = 放出検出ラッチ中、`"0"` = 未検出。ESP32 側で `reset` するまで `1` のまま
+  - 旧フォーマット `#<cx>\n` も Uno 側は受け付けます (`px=0`, `trig` は変更しない)
 - ピン・ボーレートは `src/vision/main_vision.cpp` と `src/serial/serial_main.cpp` の定数で変更できます。
+
+### 放出検出 (誤検出対策)
+
+TA がボールを持って動かしている間は青いボールが写り続けるため、単純な「青が見えたら開始」では誤作動します。`include/release_detector.h` の状態機械で、保持中と放出を区別します。
+
+| 状態 | 意味・遷移条件 |
+|---|---|
+| `IDLE` | ボール未検出。検出したら `READY` へ |
+| `READY` | ボールの `cx` と `px` が 400ms 連続で安定 (静止保持) したら `ARMED` へ。動きがあれば安定タイマーをやり直す |
+| `ARMED` | `px` の増加 (接近による面積増加) が 3 フレーム連続し、合計増加が 6px かつ 6% 以上なら `TRIGGERED` へ |
+| `TRIGGERED` | ラッチ。ESP32 の USB シリアルに `reset` を送るまで解除しない |
+
+- ボールを見失ったフレームや `fb_get` 失敗フレームでは追跡をリセットし、欠落フレームをまたいで `px` 増加を数えません。
+- 調整値は `ReleaseConfig` (`include/release_detector.h`) にまとめています。
+- 放出検出ラッチの解除は `esp32_vision` の USB シリアル (115200) で `reset` コマンドを送ります。
+
+### 30fps 化について
+
+QQVGA RGB565 では `esp32-camera` の DMA イベントキューが 1 個しかなく、VSYNC/EOF が重なると約 0.9 秒ごとに 2 フレーム (~100ms) 落ちていました。`src/vision/cam_hal_patch.c` (上流 `driver/cam_hal.c` を取り込んだもの) でキュー長を 8 に拡大し、30fps を安定維持しています。また `vision_controller.cpp` で XCLK=24MHz、`CLKRC=0x01` に設定して 30fps を出しています。
 
 > **D0 を使う場合の注意**
 > - D0/D1 は USB シリアルと共有。**書き込み中は ESP32 の TX 線を D0 から外す**(つないだままだとアップロードに失敗する)

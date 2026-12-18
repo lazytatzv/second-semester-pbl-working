@@ -27,6 +27,7 @@ static constexpr int HREF_GPIO_NUM  = 23;
 static constexpr int PCLK_GPIO_NUM  = 22;
 
 static constexpr uint32_t MIN_BLOB_PIXELS = 40;  // ノイズ除去用の最小面積 [px]
+static constexpr uint32_t CAM_XCLK_HZ = 24000000;  // 20MHz→24MHzで読み出し高速化 (不安定なら20000000に戻す)
 
 static const ColorTarget PRESETS[] = {
   { "RED",    342,  18, 95, 50 },
@@ -180,7 +181,7 @@ bool init() {
   cfg.pin_sccb_scl = SIOC_GPIO_NUM;
   cfg.pin_pwdn     = PWDN_GPIO_NUM;
   cfg.pin_reset    = RESET_GPIO_NUM;
-  cfg.xclk_freq_hz = 20000000;
+  cfg.xclk_freq_hz = CAM_XCLK_HZ;
   cfg.pixel_format = PIXFORMAT_RGB565;
   cfg.frame_size   = FRAMESIZE_QQVGA;    // 160x120 (38.4 KB/frame)
   cfg.fb_count     = 2;
@@ -198,6 +199,15 @@ bool init() {
     s->set_vflip(s, 0);
     s->set_hmirror(s, 0);
     s->set_saturation(s, 1);
+    // 暗所で露光時間が伸びてフレームレートが落ちるのを防ぐ。
+    // ゲイン上限を上げて短い露光でfpsを維持する (ノイズは増える)。
+    s->set_gainceiling(s, GAINCEILING_16X);
+
+    // esp32-camera の set_window() は CIF モード (QQVGA含む) で
+    // CLKRC=0x03 (XCLK/4) を書き込むため、XCLK=24MHz でも 15fps 止まりになる。
+    // CLKRC=0x01 (XCLK/2) にすると CIF モードの画素レートが2倍になり 30fps になる。
+    // set_reg の bit8 がバンク指定 (1 = BANK_SENSOR)。0x111 = SENSOR bank 0x11 (CLKRC)。
+    s->set_reg(s, 0x111, 0xFF, 0x01);
   }
   return true;
 }

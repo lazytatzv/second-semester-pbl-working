@@ -7,6 +7,7 @@
 //   Uno TX は 5V なので ESP32 の RX にはつながない
 #include <Arduino.h>
 #include "vision_controller.h"
+#include "release_detector.h"
 
 static constexpr int ONBOARD_LED_PIN = 2;
 
@@ -16,7 +17,8 @@ static constexpr int ONBOARD_LED_PIN = 2;
 static constexpr int      LINK_TX_PIN    = 32;
 static constexpr int      LINK_RX_PIN    = 33;  // 未使用 (受信しない)
 static constexpr uint32_t LINK_BAUD      = 9600;
-static constexpr uint32_t SEND_INTERVAL_MS = 50;  // 20 Hz (SoftwareSerial の負荷を抑える)
+// 送信間隔の間引きは廃止し、処理したフレームを毎回送る。
+// "#159,400,1\n" は最大12バイト (約12.5ms@9600bps) なので 30fps でも十分間に合う。
 
 static HardwareSerial arduinoLink(2);  // UART2
 
@@ -24,9 +26,10 @@ static bool asciiNext = false;
 static bool calNext   = false;
 static bool snapNext  = false;
 static bool streamLog = true;
+static vision::ReleaseDetector releaseDetector;
 
 static void printHelp() {
-  Serial.println(F("Commands: red | orange | yellow | green | blue (default) | cal | ascii | snap | stream | help"));
+  Serial.println(F("Commands: red | orange | yellow | green | blue (default) | reset | cal | ascii | snap | stream | help"));
 }
 
 static void handleSerial() {
@@ -43,6 +46,9 @@ static void handleSerial() {
     if (line.length() > 0) {
       if (vision::setPreset(line.c_str())) {
         Serial.printf("[MODE] %s\n", vision::getTarget().name);
+      } else if (line == "reset")  {
+        releaseDetector.reset();
+        Serial.println(F("[REL] manual reset -> IDLE"));
       } else if (line == "cal")    { calNext = true; }
       else if (line == "ascii")    { asciiNext = true; }
       else if (line == "snap")     { snapNext = true; }
@@ -82,34 +88,59 @@ void loop() {
 
   vision::Detection d = vision::step(calNext, asciiNext, snapNext);
   calNext = asciiNext = snapNext = false;
+  uint32_t nowMs = millis();
 
   if (!d.ok) {
+    releaseDetector.update(false, -1, 0, nowMs);
     Serial.println(F("[WARN] fb_get failed"));
     delay(50);
     return;
   }
 
+  // 放出検出: フレームが欠けた場合も必ず not-found として渡し、
+  // 欠落フレームをまたいで px 増加を数えないようにする。
+  vision::ReleaseState prevRel = releaseDetector.state();
+  vision::ReleaseState rel = releaseDetector.update(d.found, d.cx, d.pixels, nowMs);
+  if (rel != prevRel) {
+    Serial.printf("[REL] %s -> %s (cx=%d px=%lu)\n",
+                  vision::releaseStateName(prevRel), vision::releaseStateName(rel),
+                  d.cx, (unsigned long)d.pixels);
+  }
+
   digitalWrite(ONBOARD_LED_PIN, d.found ? HIGH : LOW);
 
-  // Arduino へ重心 X 座標を "#<cx>\n" で送る。見失ったフレームは "#-1"。
-  static uint32_t lastSendMs = 0;
-  uint32_t nowMs = millis();
-  if (nowMs - lastSendMs >= SEND_INTERVAL_MS) {
-    lastSendMs = nowMs;
-    arduinoLink.printf("#%d\n", d.found ? static_cast<int>(d.cx) : -1);
+  // Arduino へ "#<cx>,<px>,<trig>\n" を毎フレーム送る。
+  // cx=-1 は見失い、trig=1 は放出検出のラッチ (ESP32 側で reset するまで 1)。
+  arduinoLink.printf("#%d,%lu,%d\n",
+                     d.found ? static_cast<int>(d.cx) : -1,
+                     (unsigned long)d.pixels,
+                     releaseDetector.triggered() ? 1 : 0);
+
+  // 1秒あたりの実測ループ fps (送信・ログ込み)
+  static uint32_t fpsStartMs = 0;
+  static uint32_t fpsFrames = 0;
+  static float measuredFps = 0.0f;
+  if (fpsStartMs == 0) fpsStartMs = nowMs;
+  fpsFrames++;
+  if (nowMs - fpsStartMs >= 1000) {
+    measuredFps = fpsFrames * 1000.0f / (nowMs - fpsStartMs);
+    fpsFrames = 0;
+    fpsStartMs = nowMs;
   }
 
   static uint32_t lastPrintMs = 0;
   if (streamLog && (nowMs - lastPrintMs >= 100)) {
     lastPrintMs = nowMs;
     float totalMs = d.capMs + d.procMs;
-    float fps = (totalMs > 0.01f) ? (1000.0f / totalMs) : 0.0f;
+    float instFps = (totalMs > 0.01f) ? (1000.0f / totalMs) : 0.0f;
 
-    Serial.printf("[%s] zone=%s cx=%3d cy=%3d errX=%+5.2f px=%4lu | cap=%4.1fms proc=%4.1fms (%.1f fps)\n",
+    Serial.printf("[%s] zone=%s cx=%3d cy=%3d errX=%+5.2f px=%4lu | rel=%s trig=%d | cap=%4.1fms proc=%4.1fms (%.1f fps, loop %.1f)\n",
                   vision::getTarget().name,
                   vision::zoneName(d.zone),
                   d.cx, d.cy, d.errX,
                   (unsigned long)d.pixels,
-                  d.capMs, d.procMs, fps);
+                  vision::releaseStateName(releaseDetector.state()),
+                  releaseDetector.triggered() ? 1 : 0,
+                  d.capMs, d.procMs, instFps, measuredFps);
   }
 }
