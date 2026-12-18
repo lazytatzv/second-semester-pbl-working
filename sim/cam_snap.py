@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Freenove ESP32-WROVER CAM から 160x120 RGB565 スナップショットを 1 枚取得して PNG 保存するデバッグ用スクリプト"""
+"""Freenove ESP32-WROVER CAM から 160x120 RGB565 スナップショットを 1 枚取得し、
+回転補正して PNG 保存するデバッグ用スクリプト"""
 import argparse
 import struct
-import sys
 import time
 import numpy as np
 from PIL import Image, ImageDraw
@@ -50,11 +50,11 @@ def rgb565_to_rgb888(raw: bytes, w: int, h: int) -> np.ndarray:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Capture 160x120 RGB565 snapshot from ESP32-WROVER CAM")
+    ap = argparse.ArgumentParser(description="Capture 160x120 RGB565 snapshot from ESP32-WROVER CAM and rotate it upright")
     ap.add_argument("--port", default="/dev/ttyUSB0")
     ap.add_argument("--baud", type=int, default=115200)
     ap.add_argument("--out", default="sim/cam_snap.png")
-    ap.add_argument("--scale", type=int, default=4, help="Nearest-neighbor upscale factor (default: 4 -> 640x480)")
+    ap.add_argument("--scale", type=int, default=4, help="Nearest-neighbor upscale factor")
     ap.add_argument("--rotation", type=int, default=90, choices=(0, 90, 180, 270),
                     help="Clockwise rotation to upright the image (default: 90, matches CAMERA_ROTATION_DEG)")
     ap.add_argument("--cmd", default="", help="Optional command before snap (e.g. red, orange, cal)")

@@ -33,6 +33,9 @@ static constexpr uint32_t CAM_XCLK_HZ = 24000000;  // 20MHz→24MHzで読み出�
 // 90/270 のとき論理画像は 120x160 になり、cx の範囲は 0..119 になる。
 // 左右が逆に表示される場合は 90 <-> 270 を入れ替える。
 static constexpr int CAMERA_ROTATION_DEG = 90;
+static_assert(CAMERA_ROTATION_DEG == 0 || CAMERA_ROTATION_DEG == 90 ||
+              CAMERA_ROTATION_DEG == 180 || CAMERA_ROTATION_DEG == 270,
+              "CAMERA_ROTATION_DEG must be 0, 90, 180, or 270");
 
 static const ColorTarget PRESETS[] = {
   { "RED",    342,  18, 95, 50 },

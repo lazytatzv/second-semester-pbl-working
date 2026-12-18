@@ -9,3 +9,12 @@ in the development cycle.
 
 More information about PlatformIO Unit Testing:
 - https://docs.platformio.org/en/latest/advanced/unit-testing/index.html
+
+### ホスト上での単体テスト (`release_detector_test.cpp`)
+
+Arduino/ESP32 に依存しない純 C++ のテストなので、PC 上でそのまま実行できる。
+
+```bash
+g++ -std=c++17 -Wall -Wextra -Iinclude test/release_detector_test.cpp -o /tmp/release_test
+/tmp/release_test
+```

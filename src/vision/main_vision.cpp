@@ -2,7 +2,7 @@
 // 足回りコードとは完全に独立してビルド・書き込み・動作確認できる。
 //
 // 青いボールの重心 X 座標を Arduino Uno へ UART2 で送る。
-//   ESP32 GPIO32 (TX) --> Uno D10 (RX)
+//   ESP32 GPIO32 (TX) --> Uno D0 (RX)
 //   GND <--> GND (必ず共通接地)
 //   Uno TX は 5V なので ESP32 の RX にはつながない
 #include <Arduino.h>
@@ -92,6 +92,8 @@ void loop() {
 
   if (!d.ok) {
     releaseDetector.update(false, -1, 0, nowMs);
+    // Uno 側のタイムアウトを待たずに即座に見失いを伝える (ラッチは維持)
+    arduinoLink.printf("#-1,0,%d\n", releaseDetector.triggered() ? 1 : 0);
     Serial.println(F("[WARN] fb_get failed"));
     delay(50);
     return;

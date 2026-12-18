@@ -51,6 +51,8 @@ class ReleaseDetector {
     if (state_ == ReleaseState::IDLE) {
       state_ = ReleaseState::READY;
       stableSinceMs_ = nowMs;
+      stableAnchorCx_ = cx;
+      stableAnchorPixels_ = pixels;
       growthStreak_ = 0;
       prevCx_ = cx;
       prevPixels_ = pixels;
@@ -59,13 +61,22 @@ class ReleaseDetector {
     }
 
     if (state_ == ReleaseState::READY) {
+      // 前フレームとの差だけでなく、安定区間の先頭 (アンカー) からの
+      // ずれも制限する。ゆっくりしたドリフトを「静止」と誤認しないため。
       bool stable = hasPrev_ &&
                     absDiff(cx, prevCx_) <= cfg_.stableCxTolPx &&
                     absDiff(static_cast<int32_t>(pixels),
                             static_cast<int32_t>(prevPixels_)) <=
-                        static_cast<int32_t>(pxTolerance(prevPixels_));
+                        static_cast<int32_t>(pxTolerance(prevPixels_)) &&
+                    absDiff(cx, stableAnchorCx_) <= cfg_.stableCxTolPx &&
+                    absDiff(static_cast<int32_t>(pixels),
+                            static_cast<int32_t>(stableAnchorPixels_)) <=
+                        static_cast<int32_t>(pxTolerance(stableAnchorPixels_));
       if (!stable) {
-        stableSinceMs_ = nowMs;  // 安定区間を最初からやり直す
+        // 安定区間を最初からやり直す
+        stableSinceMs_ = nowMs;
+        stableAnchorCx_ = cx;
+        stableAnchorPixels_ = pixels;
       }
       prevCx_ = cx;
       prevPixels_ = pixels;
@@ -133,6 +144,8 @@ class ReleaseDetector {
     prevCx_ = -1;
     prevPixels_ = 0;
     stableSinceMs_ = 0;
+    stableAnchorCx_ = -1;
+    stableAnchorPixels_ = 0;
     growthStreak_ = 0;
     streakStartPx_ = 0;
   }
@@ -143,6 +156,8 @@ class ReleaseDetector {
   int16_t prevCx_ = -1;
   uint32_t prevPixels_ = 0;
   uint32_t stableSinceMs_ = 0;
+  int16_t stableAnchorCx_ = -1;
+  uint32_t stableAnchorPixels_ = 0;
   uint8_t growthStreak_ = 0;
   uint32_t streakStartPx_ = 0;
 };
