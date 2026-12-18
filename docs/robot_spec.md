@@ -45,7 +45,7 @@
 | 中立角 `NEUTRAL` | 90° | |
 | パルス幅 | 120 (0°) 〜 520 (180°) | `SERVO_MIN/MAX_PULSE` |
 | PWM 周波数 | 50 Hz | |
-| チャンネル割当 | FL 0/1, FR 2/3, RL 4/5, RR 6/7 (yaw/knee) | `config.h` の `LEGS` |
+| チャンネル割当 | FL 14/15, FR 1/0, RL 12/13, RR 2/3 (yaw/knee) | `config.h` の `LEGS` |
 | シリアル | 115200 bps | |
 
 ### サーボ単体仕様 (8 個とも同じ)

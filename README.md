@@ -2,6 +2,7 @@
 
 Arduino Uno + PCA9685 サーボドライバで動く 4 脚クロール歩容ロボット。
 実機の寸法・サーボ負荷・課題仕様は [`docs/robot_spec.md`](docs/robot_spec.md) を参照。
+配線は [`docs/wiring.md`](docs/wiring.md) を参照。
 足の軌道生成と重心シフトの数理モデルは [`docs/gait_kinematics.md`](docs/gait_kinematics.md) を参照。
 
 ## 1. 書き込みとシリアル接続
@@ -45,11 +46,12 @@ pio device monitor -e arduino_serial
 | GPIO33 (RX) | つながない (Uno の TX は 5V) |
 
 - ボーレート: **9600**(モニタも `9600` で開く)
-- フォーマット: `#<cx>,<px>,<trig>\n`
+- フォーマット: `#<cx>,<cy>,<px>,<trig>\n`
   - `cx`: `"0"`〜`"119"` = 重心 X [px] (カメラ90°回転補正後の左右方向。論理画像は 120×160)、`"-1"` = 見失い
+  - `cy`: `"0"`〜`"159"` = 重心 Y [px] (カメラ90°回転補正後の上下方向)、`"-1"` = 見失い
   - `px`: 検出ピクセル数 (2px 間引きカウント)。`cx=-1` のときも生の値を送る
   - `trig`: `"1"` = 放出検出ラッチ中、`"0"` = 未検出。ESP32 側で `reset` するまで `1` のまま
-  - 旧フォーマット `#<cx>\n` も Uno 側は受け付けます (`px=0`, `trig` は変更しない)
+  - 旧フォーマット `#<cx>,<px>,<trig>\n` も Uno 側は受け付けます (`cy=-1` 扱い)
 - ピン・ボーレートは `src/vision/main_vision.cpp` と `src/serial/serial_main.cpp` の定数で変更できます。
 - カメラの取り付け角は `src/vision/vision_controller.cpp` の `CAMERA_ROTATION_DEG` (デフォルト `90`: 画像を時計回りに90°回して正立) で補正します。左右が逆になる場合は `270` に変更してください (`sim/cam_snap.py --rotation` も合わせる)。
 
@@ -60,7 +62,7 @@ TA がボールを持って動かしている間は青いボールが写り続�
 | 状態 | 意味・遷移条件 |
 |---|---|
 | `IDLE` | ボール未検出。検出したら `READY` へ |
-| `READY` | ボールの `cx` と `px` が 400ms 連続で安定 (静止保持) したら `ARMED` へ。動きがあれば安定タイマーをやり直す |
+| `READY` | ボールの `cx`/`cy`/`px` が 400ms 連続で安定 (静止保持) したら `ARMED` へ。動きがあれば安定タイマーをやり直す |
 | `ARMED` | `px` の増加 (接近による面積増加) が 3 フレーム連続し、合計増加が 6px かつ 6% 以上なら `TRIGGERED` へ |
 | `TRIGGERED` | ラッチ。ESP32 の USB シリアルに `reset` を送るまで解除しない |
 
